@@ -78,7 +78,13 @@ emptyHeader =
 --
 -- FLP: Implement this function.
 splitHeaderBody :: String -> ([String], String)
-splitHeaderBody content = undefined
+splitHeaderBody content =
+  let linesContent = lines content
+      (headerLines, bodyLines) = span (not . isEmptyLine) linesContent
+      body = unlines (drop 1 bodyLines)
+  in (headerLines, body)
+  where
+    isEmptyLine line = all isSpace line
 
 -- ---------------------------------------------------------------------------
 -- Header line parsing
@@ -96,8 +102,28 @@ parseHeaderLine hdr line
   | "*** " `isPrefixOf` line =
       let val = trim (drop 4 line)
        in Right hdr {phDescription = Just val}
-  -- ???
-  | otherwise = Right hdr -- unknown or comment line: skip
+  | "+++ " `isPrefixOf` line =
+      let val = trim (drop 4 line)
+       in Right hdr {phCategory = Just val}
+  | "--- " `isPrefixOf` line =
+      let val = trim (drop 4 line)
+       in Right hdr {phTags = phTags hdr ++ [val]}
+  | ">>> " `isPrefixOf` line =
+      let valStr = trim (drop 4 line)
+       in case reads valStr of
+            [(weight, "")] -> Right hdr {phWeight = Just weight}
+            _ -> Left $ "Invalid weight value: " ++ valStr
+  | "!C! " `isPrefixOf` line =
+      let valStr = trim (drop 4 line)
+       in case reads valStr of
+            [(code, "")] -> Right hdr {phParserCodes = phParserCodes hdr ++ [code]}
+            _ -> Left $ "Invalid parser exit code: " ++ valStr
+  | "!I! " `isPrefixOf` line =
+      let valStr = trim (drop 4 line)
+       in case reads valStr of
+            [(code, "")] -> Right hdr {phInterpreterCodes = phInterpreterCodes hdr ++ [code]}
+            _ -> Left $ "Invalid interpreter exit code: " ++ valStr
+  | otherwise = Right hdr
 
 -- | Parse all header lines into a 'ParsedHeader'.
 --
@@ -127,16 +153,14 @@ determineTestType :: ParsedHeader -> Either ParseError TestCaseType
 determineTestType hdr =
   case (phParserCodes hdr, phInterpreterCodes hdr) of
     (_ : _, []) ->
-      -- Parser codes present, no interpreter codes → PARSE_ONLY
       Right ParseOnly
     ([], _ : _) ->
-      -- No parser codes, interpreter codes present → EXECUTE_ONLY
       Right ExecuteOnly
     (cs, _ : _)
       | null cs || cs == [0] ->
-          -- Interpreter codes present, parser codes absent or exactly [0] → COMBINED
           Right Combined
       | otherwise ->
+          -- Has both parser and interpreter codes but parser codes aren't [0]
           Left $ CannotDetermineType "invalid combination of !C! and !I! codes"
     ([], []) ->
       Left $ CannotDetermineType "no !C! or !I! codes specified"
@@ -190,7 +214,16 @@ parseTestFile tcf content = do
 --
 -- FLP: Implement this function.
 buildExitCodes :: TestCaseType -> ParsedHeader -> (Maybe [Int], Maybe [Int])
-buildExitCodes = undefined
+buildExitCodes testType hdr =
+  case testType of
+    ParseOnly -> (Just (phParserCodes hdr), Nothing)
+    ExecuteOnly -> (Nothing, Just (phInterpreterCodes hdr))
+    Combined -> 
+      let parserCodes = if null (phParserCodes hdr) 
+                        then Nothing  
+                        else Just (phParserCodes hdr)  
+          interpreterCodes = Just (phInterpreterCodes hdr)
+      in (parserCodes, interpreterCodes)
 
 -- ---------------------------------------------------------------------------
 -- Utilities

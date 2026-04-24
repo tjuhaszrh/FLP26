@@ -153,5 +153,21 @@ filterSpecParser =
 --
 -- FLP: Implement this function (read the long comment above first).
 
--- buildFilterSpec :: ??? -> FilterSpec
--- buildFilterSpec ???
+buildFilterSpec :: [String] -> [String] -> [String] -> [String] -> [String] -> [String] -> FilterSpec
+buildFilterSpec includes excludes includeCategories includeTags excludeCategories excludeTags =
+  FilterSpec
+    { fsIncludes = 
+        -- Grab all includes
+        map ByAny (map strip includes) ++ 
+        map ByCategory (map strip includeCategories) ++ 
+        map ByTag (map strip includeTags),
+      fsExcludes = 
+        -- grab all excludes
+        map ByAny (map strip excludes) ++ 
+        map ByCategory (map strip excludeCategories) ++ 
+        map ByTag (map strip excludeTags),
+      fsUseRegex = False
+    }
+  where
+    -- remove spacing from filtering
+    strip = reverse . dropWhile (== ' ') . reverse . dropWhile (== ' ')

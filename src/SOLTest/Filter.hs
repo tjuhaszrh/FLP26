@@ -36,7 +36,21 @@ filterTests ::
   FilterSpec ->
   [TestCaseDefinition] ->
   ([TestCaseDefinition], [TestCaseDefinition])
-filterTests spec tests = undefined
+filterTests spec tests =
+  let useRegex = fsUseRegex spec
+      includes = fsIncludes spec
+      excludes = fsExcludes spec
+      
+      -- apply filter to tests
+      included = if null includes
+                 then tests  
+                 else filter (matchesAny useRegex includes) tests
+      
+      -- expludes filter
+      selected = filter (not . matchesAny useRegex excludes) included
+      -- difference
+      filteredOut = filter (`notElem` selected) tests
+  in (selected, filteredOut)
 
 -- | Check whether a test matches at least one criterion in the list.
 matchesAny :: Bool -> [FilterCriterion] -> TestCaseDefinition -> Bool
@@ -53,7 +67,17 @@ matchesAny useRegex criteria test =
 -- bonus extension, you can either remove the first argument and update the usages,
 -- or you can simply ignore the value.
 matchesCriterion :: Bool -> TestCaseDefinition -> FilterCriterion -> Bool
-matchesCriterion useRegex test criterion = undefined
+matchesCriterion _useRegex test criterion =
+  let testName = tcdName test
+      testCategory = tcdCategory test
+      testTags = tcdTags test
+  in case criterion of
+       ByAny val -> let trimmedVal = trimFilterId val
+                    in trimmedVal == testName || 
+                       trimmedVal == testCategory || 
+                       trimmedVal `elem` testTags
+       ByCategory val -> trimFilterId val == testCategory
+       ByTag val -> trimFilterId val `elem` testTags
 
 -- | Trim leading and trailing whitespace from a filter identifier.
 trimFilterId :: String -> String

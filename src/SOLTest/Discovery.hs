@@ -5,8 +5,10 @@ import SOLTest.Types
 import System.Directory
   ( doesFileExist,
     listDirectory,
+    doesDirectoryExist,
   )
-import System.FilePath (replaceExtension, takeBaseName, (</>))
+import System.FilePath (replaceExtension, takeBaseName, takeExtension, (</>))
+import Control.Monad (forM)
 
 -- | Discover all @.test@ files in a directory.
 --
@@ -19,10 +21,23 @@ import System.FilePath (replaceExtension, takeBaseName, (</>))
 --      @findCompanionFiles@ (below).
 discoverTests :: Bool -> FilePath -> IO [TestCaseFile]
 discoverTests recursive dir = do
+  -- list entries 
   entries <- listDirectory dir
+  -- full path += entries 
   let fullPaths = map (dir </>) entries
-  -- ???
-  return [] -- replace [] with your list of discovered TestCaseFile
+  -- each path
+  results <- forM fullPaths $ \path -> do
+    isDir <- doesDirectoryExist path
+    if isDir && recursive
+      -- recursive search 
+      then discoverTests recursive path
+      else if takeExtension path == ".test"
+        then do
+          testFile <- findCompanionFiles path
+          return [testFile]
+        -- ignore the file
+        else return []
+  return (concat results)
 
 -- | Build a 'TestCaseFile' for a given @.test@ file path, checking for
 -- companion @.in@ and @.out@ files in the same directory.

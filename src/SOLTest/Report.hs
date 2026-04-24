@@ -63,7 +63,30 @@ groupByCategory ::
   [TestCaseDefinition] ->
   Map String TestCaseReport ->
   Map String CategoryReport
-groupByCategory definitions results = undefined
+groupByCategory definitions results =
+  Map.foldlWithKey' accumulate Map.empty results
+  where
+    defMap = Map.fromList [(tcdName def, def) | def <- definitions]
+    
+    accumulate catMap testName testReport =
+      case Map.lookup testName defMap of
+        Nothing -> catMap 
+        Just testDef ->
+          let category = tcdCategory testDef
+              points = tcdPoints testDef
+              passedPoints = if tcrResult testReport == Passed then points else 0
+              newReport = CategoryReport
+                { crTotalPoints = points,
+                  crPassedPoints = passedPoints,
+                  crTestResults = Map.singleton testName testReport
+                }
+          in Map.insertWith mergeReports category newReport catMap
+    
+    mergeReports new existing = CategoryReport
+      { crTotalPoints = crTotalPoints existing + crTotalPoints new,
+        crPassedPoints = crPassedPoints existing + crPassedPoints new,
+        crTestResults = Map.union (crTestResults existing) (crTestResults new)
+      }
 
 -- ---------------------------------------------------------------------------
 -- Statistics
@@ -82,7 +105,23 @@ computeStats ::
   -- | Category reports (Nothing in dry-run mode).
   Maybe (Map String CategoryReport) ->
   TestStats
-computeStats foundCount loadedCount selectedCount mCategoryResults = undefined
+computeStats foundCount loadedCount selectedCount mCategoryResults =
+  let 
+      passedCount = case mCategoryResults of
+                      Nothing -> 0  
+                      Just catResults -> 
+                        sum [Map.size (Map.filter ((== Passed) . tcrResult) (crTestResults cat)) 
+                             | cat <- Map.elems catResults]
+      histogram = case mCategoryResults of
+                    Nothing -> Map.fromList [(show i ++ "." ++ show j, 0) | i <- [0], j <- [0..9]]
+                    Just catResults -> computeHistogram catResults
+  in TestStats
+       { tsFoundTestFiles = foundCount,
+         tsLoadedTests = loadedCount,
+         tsSelectedTests = selectedCount,
+         tsPassedTests = passedCount,
+         tsHistogram = histogram
+       }
 
 -- ---------------------------------------------------------------------------
 -- Histogram
@@ -100,7 +139,20 @@ computeStats foundCount loadedCount selectedCount mCategoryResults = undefined
 --
 -- FLP: Implement this function.
 computeHistogram :: Map String CategoryReport -> Map String Int
-computeHistogram categories = undefined
+computeHistogram categories = 
+  let 
+      emptyHist = Map.fromList [(show i ++ "." ++ show j, 0) | i <- [0], j <- [0..9]]
+      rates = Map.map computeRate categories
+      bins = Map.map rateToBin rates
+      
+      binCounts = Map.fromListWith (+) [(bin, 1) | bin <- Map.elems bins]
+      
+  in Map.union binCounts emptyHist
+  where
+    computeRate catReport = 
+      let totalTests = Map.size (crTestResults catReport)
+          passedTests = Map.size (Map.filter ((== Passed) . tcrResult) (crTestResults catReport))
+      in if totalTests == 0 then 0.0 else fromIntegral passedTests / fromIntegral totalTests
 
 -- | Map a pass rate in @[0, 1]@ to a histogram bin key.
 --
